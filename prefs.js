@@ -36,13 +36,23 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
         consoleRow.connect('activated', () => Gio.AppInfo.launch_default_for_uri(CONSOLE_URL, null));
         account.add(consoleRow);
 
-        const idRow = new Adw.EntryRow({title: 'Client ID'});
-        settings.bind('client-id', idRow, 'text', Gio.SettingsBindFlags.DEFAULT);
-        account.add(idRow);
-
-        const secretRow = new Adw.PasswordEntryRow({title: 'Client secret'});
-        settings.bind('client-secret', secretRow, 'text', Gio.SettingsBindFlags.DEFAULT);
-        account.add(secretRow);
+        // Saved on Enter / the apply button, not on every keystroke: each change
+        // makes the extension drop its token and sync again.
+        const idRow = new Adw.EntryRow({title: 'Client ID', show_apply_button: true});
+        const secretRow = new Adw.PasswordEntryRow({title: 'Client secret', show_apply_button: true});
+        const credentialRows = [[idRow, 'client-id'], [secretRow, 'client-secret']];
+        const applyCredentials = () => {
+            for (const [row, key] of credentialRows) {
+                const value = row.text.trim();
+                if (settings.get_string(key) !== value)
+                    settings.set_string(key, value);
+            }
+        };
+        for (const [row, key] of credentialRows) {
+            row.text = settings.get_string(key);
+            row.connect('apply', applyCredentials);
+            account.add(row);
+        }
 
         const statusRow = new Adw.ActionRow({title: 'Статус'});
         const button = new Gtk.Button({valign: Gtk.Align.CENTER});
@@ -82,6 +92,11 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
             button.sensitive = false;
             try {
                 if (signedIn) {
+                    if (Auth.isDevSession()) {
+                        // The token came from the main session's keyring: revoking it here would sign that out too.
+                        toast('Во вложенной сессии dev.sh выход отключён');
+                        return;
+                    }
                     const token = await Auth.loadRefreshToken();
                     if (token)
                         await Auth.revoke(token);
@@ -89,6 +104,7 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
                     bump();
                     toast('Вы вышли из аккаунта');
                 } else {
+                    applyCredentials(); // typed but not applied yet
                     const clientId = settings.get_string('client-id').trim();
                     if (!clientId) {
                         toast('Сначала вставь Client ID');
@@ -139,12 +155,14 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
         });
         page.add(listsGroup);
 
-        const priorityRow = new Adw.EntryRow({title: 'Приоритетные списки (через запятую)'});
-        priorityRow.text = settings.get_strv('priority-lists').join(', ');
-        priorityRow.connect('changed', () => {
-            settings.set_strv('priority-lists',
-                priorityRow.text.split(',').map(k => k.trim()).filter(k => k));
+        const priorityRow = new Adw.EntryRow({
+            title: 'Приоритетные списки (через запятую)',
+            show_apply_button: true,
         });
+        priorityRow.text = settings.get_strv('priority-lists').join(', ');
+        const applyPriority = () => settings.set_strv('priority-lists',
+            priorityRow.text.split(',').map(k => k.trim()).filter(k => k));
+        priorityRow.connect('apply', applyPriority);
         listsGroup.add(priorityRow);
 
         const createRow = new Adw.ActionRow({
@@ -156,6 +174,7 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
         listsGroup.add(createRow);
         createButton.connect('clicked', async () => {
             createButton.sensitive = false;
+            applyPriority(); // typed but not applied yet
             try {
                 const client = new TasksClient(settings);
                 const existing = new Set((await client.getLists()).map(l => stemListName(l.title)));

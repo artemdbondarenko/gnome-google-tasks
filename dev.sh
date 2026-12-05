@@ -21,9 +21,12 @@ fi
 
 # The nested shell gets its own D-Bus, so it can't reach the keyring.
 # Copy the refresh token into a private temp file for it (removed on exit).
-TOKEN_FILE="$(mktemp)"
+# $XDG_RUNTIME_DIR is a per-user tmpfs (0700) wiped at logout, so the token
+# doesn't outlive the session even if this script is killed before cleanup.
+TOKEN_FILE="$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" gtasks-token.XXXXXX)"
 chmod 600 "$TOKEN_FILE"
-trap 'rm -f "$TOKEN_FILE"' EXIT INT TERM
+trap 'rm -f "$TOKEN_FILE"' EXIT
+trap 'exit 130' INT TERM
 python3 - "$TOKEN_FILE" <<'PY' || echo "dev.sh: no token in the keyring, sign in from preferences first"
 import sys, gi
 gi.require_version('Secret', '1')
