@@ -17,10 +17,6 @@
       <default>['Срочная', 'Среднесрочная', 'Несрочная']</default>
       <summary>Task lists shown first, in this order (matched by name)</summary>
     </key>
-    <key name="collapsed-lists" type="as">
-      <default>[]</default>
-      <summary>IDs of task lists collapsed in the menu</summary>
-    </key>
     <key name="show-completed" type="b">
       <default>false</default>
       <summary>Show completed tasks</summary>

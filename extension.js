@@ -320,6 +320,7 @@ class Indicator extends PanelMenu.Button {
         this._state = 'idle'; // idle | loading | setup | signin | error
         this._error = '';
         this._editingItem = null;
+        this._expandOverrides = new Map();
         this._renderPending = false;
         this._refreshing = false;
         this._destroyed = false;
@@ -348,6 +349,8 @@ class Indicator extends PanelMenu.Button {
                 hideTooltip();
                 this._closeEditor();
                 this._newEntry.text = '';
+                this._expandOverrides.clear();
+                this._render();
             }
         });
 
@@ -355,7 +358,6 @@ class Indicator extends PanelMenu.Button {
             this._settings.connect('changed::show-completed', () => this._render()),
             this._settings.connect('changed::show-counter', () => this._render()),
             this._settings.connect('changed::priority-lists', () => this._render()),
-            this._settings.connect('changed::collapsed-lists', () => this._render()),
             this._settings.connect('changed::sync-interval', () => this._startTimer()),
             this._settings.connect('changed::auth-generation', () => this._onAuthChanged()),
             this._settings.connect('changed::client-id', () => this._onAuthChanged()),
@@ -625,14 +627,9 @@ class Indicator extends PanelMenu.Button {
         this._newEntry.grab_key_focus();
     }
 
-    _toggleCollapsed(listId) {
-        const collapsed = this._settings.get_strv('collapsed-lists');
-        const i = collapsed.indexOf(listId);
-        if (i < 0)
-            collapsed.push(listId);
-        else
-            collapsed.splice(i, 1);
-        this._settings.set_strv('collapsed-lists', collapsed);
+    _toggleCollapsed(listId, isCollapsed) {
+        this._expandOverrides.set(listId, isCollapsed);
+        this._render();
     }
 
     _updateNewEntry() {
@@ -717,14 +714,25 @@ class Indicator extends PanelMenu.Button {
         if (!configured)
             return;
 
-        const collapsed = new Set(this._settings.get_strv('collapsed-lists'));
+        // Only non-empty groups; the first one is expanded by default, the rest collapsed.
+        // Clicking a header overrides that until the menu closes.
+        const visibleOf = id => (this._tasksByList[id] ?? [])
+            .filter(t => !t.deleted && (showCompleted || t.status !== 'completed'));
+        const visible = lists.filter(l => visibleOf(l.id).length > 0);
         const showHeaders = lists.length > 1;
-        for (const list of lists) {
-            const isCollapsed = showHeaders && collapsed.has(list.id);
+        visible.forEach((list, i) => {
+            const expanded = this._expandOverrides.get(list.id) ?? i === 0;
+            const isCollapsed = showHeaders && !expanded;
             if (showHeaders)
                 this._renderHeader(list, openOf(list.id).length, isCollapsed);
             if (!isCollapsed)
                 this._renderListTasks(list, showCompleted, showHeaders);
+        });
+
+        if (visible.length === 0 && lists.length > 0 && this._state !== 'loading') {
+            const empty = new PopupMenu.PopupMenuItem('Задач нет 🎉', {reactive: false});
+            empty.add_style_class_name('gtasks-empty');
+            this._tasksSection.addMenuItem(empty);
         }
     }
 
@@ -772,7 +780,7 @@ class Indicator extends PanelMenu.Button {
             style_class: 'gtasks-text-button', can_focus: true,
             accessible_name: isCollapsed ? `Развернуть «${list.title}»` : `Свернуть «${list.title}»`,
         });
-        toggle.connect('clicked', () => this._toggleCollapsed(list.id));
+        toggle.connect('clicked', () => this._toggleCollapsed(list.id, isCollapsed));
         item.add_child(toggle);
 
         const add = this._iconButton('list-add-symbolic', `Добавить задачу в «${list.title}»`,
