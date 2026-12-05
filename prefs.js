@@ -121,7 +121,7 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
 
         const counterRow = new Adw.SwitchRow({
             title: 'Счётчик в панели',
-            subtitle: 'Число невыполненных задач в первом приоритетном списке (или во всех, если его нет)',
+            subtitle: 'Число невыполненных задач в первой непустой группе, её цветом',
         });
         settings.bind('show-counter', counterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         view.add(counterRow);
@@ -135,7 +135,7 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
             title: 'Списки задач',
             description: 'Эти списки всегда идут в меню первыми и в указанном порядке, остальные идут ' +
                 'по алфавиту, с иконками приоритета: красный блокер, жёлтый мажор, серый минор. ' +
-                'Сравнивается название без учёта регистра, эмодзи и окончаний («Срочные» = «Срочная»). Счётчик в панели считает первый список.',
+                'Сравнивается название без учёта регистра, эмодзи и окончаний («Срочные» = «Срочная»). Счётчик в панели показывает первую непустую группу её цветом.',
         });
         page.add(listsGroup);
 

@@ -677,13 +677,17 @@ class Indicator extends PanelMenu.Button {
         const lists = this._orderedLists();
         const openOf = id => (this._tasksByList[id] ?? []).filter(t => !t.deleted && t.status !== 'completed');
 
-        // Panel counter: open tasks in the first priority list ("Срочная"), or in all lists if it doesn't exist.
-        const urgent = lists.filter(l => this._priorityRank(l) === 0);
-        const counted = urgent.length ? urgent : lists;
-        const count = counted.reduce((n, l) => n + openOf(l.id).length, 0);
+        // Panel counter: open tasks of the first non-empty group, in that group's colour.
+        const firstGroup = lists.find(l => openOf(l.id).length > 0);
+        const count = firstGroup ? openOf(firstGroup.id).length : 0;
         this._counter.text = String(count);
         this._counter.visible = configured && count > 0 &&
             this._settings.get_boolean('show-counter');
+        for (let i = 0; i < PRIORITY_ICONS.length; i++)
+            this._counter.remove_style_class_name(`priority-${i}`);
+        const rank = firstGroup ? this._priorityRank(firstGroup) : -1;
+        if (rank >= 0)
+            this._counter.add_style_class_name(`priority-${Math.min(rank, PRIORITY_ICONS.length - 1)}`);
 
         // Status + action rows.
         const status = {
