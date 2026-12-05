@@ -3,6 +3,18 @@
   font-weight: bold;
 }
 
+.gtasks-counter.priority-0 {
+  color: #ff6b6b;
+}
+
+.gtasks-counter.priority-1 {
+  color: #f5c211;
+}
+
+.gtasks-counter.priority-2 {
+  color: #c0bfbc;
+}
+
 .gtasks-scroll {
   width: 380px;
   max-height: 460px;
