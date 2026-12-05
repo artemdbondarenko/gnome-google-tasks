@@ -34,8 +34,19 @@ function smallButton(label, styleClass = '') {
     });
 }
 
+/**
+ * Tasks with a due date first, earliest on top; then tasks without one,
+ * oldest first. The API has no creation time, but Google adds new tasks at
+ * the top of a list, so the oldest ones are those with the largest position.
+ */
 function compareTasks(a, b) {
-    return (a.position ?? '').localeCompare(b.position ?? '');
+    const da = Dates.dueToDate(a.due);
+    const db = Dates.dueToDate(b.due);
+    if (da && db && da !== db)
+        return da < db ? -1 : 1;
+    if (!!da !== !!db)
+        return da ? -1 : 1;
+    return (b.position ?? '').localeCompare(a.position ?? '');
 }
 
 // Jira-like: blocker (red), major (yellow), minor (grey).
