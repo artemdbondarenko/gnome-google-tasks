@@ -189,3 +189,12 @@
   font-size: 0.95em;
   color: rgba(255, 255, 255, 0.85);
 }
+
+.gtasks-tooltip-due {
+  font-size: 0.9em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.gtasks-tooltip-due.overdue {
+  color: #ff7b63;
+}
