@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.google-tasks" path="/org/gnome/shell/extensions/google-tasks/">
+    <key name="client-id" type="s">
+      <default>''</default>
+      <summary>OAuth client ID (Desktop app)</summary>
+    </key>
+    <key name="client-secret" type="s">
+      <default>''</default>
+      <summary>OAuth client secret</summary>
+    </key>
+    <key name="selected-list" type="s">
+      <default>''</default>
+      <summary>ID of the task list shown in the menu</summary>
+    </key>
+    <key name="show-completed" type="b">
+      <default>false</default>
+      <summary>Show completed tasks</summary>
+    </key>
+    <key name="show-counter" type="b">
+      <default>true</default>
+      <summary>Show the number of open tasks next to the panel icon</summary>
+    </key>
+    <key name="sync-interval" type="i">
+      <range min="1" max="120"/>
+      <default>5</default>
+      <summary>Background sync interval in minutes</summary>
+    </key>
+    <key name="auth-generation" type="i">
+      <default>0</default>
+      <summary>Bumped by the preferences window after sign-in or sign-out</summary>
+    </key>
+  </schema>
+</schemalist>

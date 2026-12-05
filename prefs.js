@@ -1,0 +1,143 @@
+import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk';
+
+import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+import * as Auth from './lib/auth.js';
+
+const CONSOLE_URL = 'https://console.cloud.google.com/apis/credentials';
+
+export default class GoogleTasksPreferences extends ExtensionPreferences {
+    fillPreferencesWindow(window) {
+        const settings = this.getSettings();
+        window._settings = settings;
+        window.set_default_size(620, 640);
+
+        const page = new Adw.PreferencesPage({title: 'Google Tasks', icon_name: 'object-select-symbolic'});
+        window.add(page);
+
+        // ----- account -----
+        const account = new Adw.PreferencesGroup({
+            title: 'Аккаунт Google',
+            description: 'Нужен свой OAuth Client ID типа «Desktop app» из Google Cloud Console ' +
+                'с включённым Google Tasks API. Пошаговая инструкция есть в README.',
+        });
+        page.add(account);
+
+        const consoleRow = new Adw.ActionRow({
+            title: 'Открыть Google Cloud Console',
+            subtitle: 'APIs & Services → Credentials',
+            activatable: true,
+        });
+        consoleRow.add_suffix(new Gtk.Image({icon_name: 'adw-external-link-symbolic'}));
+        consoleRow.connect('activated', () => Gio.AppInfo.launch_default_for_uri(CONSOLE_URL, null));
+        account.add(consoleRow);
+
+        const idRow = new Adw.EntryRow({title: 'Client ID'});
+        settings.bind('client-id', idRow, 'text', Gio.SettingsBindFlags.DEFAULT);
+        account.add(idRow);
+
+        const secretRow = new Adw.PasswordEntryRow({title: 'Client secret'});
+        settings.bind('client-secret', secretRow, 'text', Gio.SettingsBindFlags.DEFAULT);
+        account.add(secretRow);
+
+        const statusRow = new Adw.ActionRow({title: 'Статус'});
+        const button = new Gtk.Button({valign: Gtk.Align.CENTER});
+        statusRow.add_suffix(button);
+        account.add(statusRow);
+
+        let signedIn = false;
+        let busy = false;
+        const cancellable = new Gio.Cancellable();
+        window.connect('close-request', () => {
+            cancellable.cancel();
+            return false;
+        });
+
+        const toast = title => window.add_toast(new Adw.Toast({title, timeout: 5}));
+        const bump = () => settings.set_int('auth-generation', settings.get_int('auth-generation') + 1);
+
+        const update = async () => {
+            try {
+                signedIn = !!await Auth.loadRefreshToken();
+            } catch (e) {
+                signedIn = false;
+                statusRow.subtitle = `Нет доступа к связке ключей: ${e.message}`;
+            }
+            if (busy)
+                return;
+            statusRow.subtitle = signedIn ? 'Вход выполнен' : 'Вход не выполнен';
+            button.label = signedIn ? 'Выйти' : 'Войти';
+            button.css_classes = [signedIn ? 'destructive-action' : 'suggested-action'];
+            button.sensitive = true;
+        };
+
+        button.connect('clicked', async () => {
+            if (busy)
+                return;
+            busy = true;
+            button.sensitive = false;
+            try {
+                if (signedIn) {
+                    const token = await Auth.loadRefreshToken();
+                    if (token)
+                        await Auth.revoke(token);
+                    await Auth.clearRefreshToken();
+                    bump();
+                    toast('Вы вышли из аккаунта');
+                } else {
+                    const clientId = settings.get_string('client-id').trim();
+                    if (!clientId) {
+                        toast('Сначала вставь Client ID');
+                        return;
+                    }
+                    statusRow.subtitle = 'В браузере открылась страница Google, подтверди доступ…';
+                    const tokens = await Auth.signIn(clientId,
+                        settings.get_string('client-secret').trim(), cancellable);
+                    if (!tokens.refresh_token)
+                        throw new Error('Google не вернул refresh token');
+                    await Auth.saveRefreshToken(tokens.refresh_token);
+                    bump();
+                    toast('Вход выполнен');
+                }
+            } catch (e) {
+                console.error(`google-tasks prefs: ${e.message}`);
+                if (!cancellable.is_cancelled())
+                    toast(e.message);
+            } finally {
+                busy = false;
+                if (!cancellable.is_cancelled())
+                    update();
+            }
+        });
+        update();
+
+        // ----- appearance -----
+        const view = new Adw.PreferencesGroup({title: 'Отображение'});
+        page.add(view);
+
+        const counterRow = new Adw.SwitchRow({
+            title: 'Счётчик в панели',
+            subtitle: 'Число невыполненных задач рядом с иконкой',
+        });
+        settings.bind('show-counter', counterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        view.add(counterRow);
+
+        const completedRow = new Adw.SwitchRow({title: 'Показывать выполненные задачи'});
+        settings.bind('show-completed', completedRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        view.add(completedRow);
+
+        // ----- sync -----
+        const sync = new Adw.PreferencesGroup({title: 'Синхронизация'});
+        page.add(sync);
+
+        const intervalRow = new Adw.SpinRow({
+            title: 'Интервал фоновой синхронизации',
+            subtitle: 'В минутах. При открытии меню задачи обновляются всегда.',
+            adjustment: new Gtk.Adjustment({lower: 1, upper: 120, step_increment: 1, page_increment: 5}),
+        });
+        settings.bind('sync-interval', intervalRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+        sync.add(intervalRow);
+    }
+}

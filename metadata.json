@@ -1,0 +1,9 @@
+{
+  "uuid": "google-tasks@teppopgamer",
+  "name": "Google Tasks",
+  "description": "Google Tasks in the top panel: view, add, complete and edit tasks synced with your Google account.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.google-tasks",
+  "url": "https://github.com/artemdbondarenko/gnome-google-tasks",
+  "version": 3
+}

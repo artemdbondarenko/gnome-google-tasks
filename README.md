@@ -1,0 +1,70 @@
+# Google Tasks для GNOME Shell
+
+Иконка в верхней панели с выпадающим списком задач из Google Tasks.
+
+- Переключение между списками задач.
+- Отметка задач выполненными одним кликом, подзадачи с отступом.
+- Добавление, переименование, удаление, заметка и срок (клик по задаче открывает редактор).
+- Скрытие и показ выполненных, счётчик открытых задач в панели.
+- Синхронизация при открытии меню и в фоне (по умолчанию раз в 5 минут), кэш на диске.
+
+Поддерживаются GNOME Shell 45–51.
+
+## 1. Получить свой OAuth Client ID (один раз, ~5 минут)
+
+У расширения нет общего ключа Google, поэтому нужен свой (это бесплатно).
+
+1. Открой <https://console.cloud.google.com/>, создай проект (например, `gnome-tasks`).
+2. **APIs & Services → Library**: найди **Google Tasks API** и нажми **Enable**.
+3. **APIs & Services → OAuth consent screen** (в новой консоли это **Google Auth Platform**):
+   - User type: **External**, имя приложения любое, свой e-mail в контактах.
+   - В **Audience → Test users** добавь Google-аккаунт, задачи которого хочешь видеть.
+     В режиме *Testing* Google сбрасывает вход раз в 7 дней: тогда просто снова нажми «Войти».
+     Чтобы этого не было, приложение можно опубликовать (**Publish app**), но для этого Google
+     попросит ссылки на домашнюю страницу и политику конфиденциальности.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Desktop app**.
+   - Скопируй **Client ID** и **Client secret**.
+
+## 2. Установка
+
+```sh
+git clone https://github.com/artemdbondarenko/gnome-google-tasks.git
+cd gnome-google-tasks
+sh build.sh
+gnome-extensions install --force google-tasks@teppopgamer.shell-extension.zip
+```
+
+Выйди из сеанса и зайди снова (на Wayland GNOME подхватывает новые расширения только так), затем:
+
+```sh
+gnome-extensions enable google-tasks@teppopgamer
+gnome-extensions prefs google-tasks@teppopgamer
+```
+
+В настройках вставь Client ID и Client secret, нажми **Войти** и подтверди доступ в браузере.
+Refresh token хранится в связке ключей GNOME (libsecret), а не в открытом виде.
+
+Зависимости обычно уже стоят: `gir1.2-secret-1` (Ubuntu/Debian) или `libsecret` (Fedora/Arch),
+плюс `glib-compile-schemas` и `zip` для сборки.
+
+## Отладка
+
+```sh
+journalctl -f -o cat /usr/bin/gnome-shell | grep -i google-tasks
+```
+
+Для быстрой проверки без перезахода на Wayland:
+`dbus-run-session gnome-shell --devkit --wayland` (GNOME 49) или `--nested --wayland` (45–48).
+
+## Устройство
+
+- `extension.js` — индикатор в панели и меню.
+- `prefs.js` — окно настроек и вход в Google.
+- `lib/auth.js` — OAuth (loopback + PKCE), хранение токена, HTTP.
+- `lib/api.js` — клиент Google Tasks API v1.
+- `lib/dates.js` — работа со сроками.
+
+## Лицензия
+
+GPL-2.0-or-later, см. [LICENSE](LICENSE).

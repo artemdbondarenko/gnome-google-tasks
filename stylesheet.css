@@ -1,0 +1,110 @@
+.gtasks-counter {
+  padding-left: 4px;
+  font-weight: bold;
+}
+
+.gtasks-scroll {
+  width: 380px;
+  max-height: 460px;
+}
+
+.gtasks-status {
+  max-width: 380px;
+}
+
+.gtasks-task {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.gtasks-task-row {
+  spacing: 10px;
+}
+
+.gtasks-subtask {
+  padding-left: 26px;
+}
+
+.gtasks-check {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  padding: 0;
+  border-radius: 99px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+}
+
+.gtasks-check:hover,
+.gtasks-check:focus {
+  border-color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.gtasks-check.checked {
+  border-color: #3584e4;
+  background-color: #3584e4;
+}
+
+.gtasks-check-icon {
+  icon-size: 12px;
+  color: #ffffff;
+}
+
+.gtasks-text-button {
+  padding: 0;
+}
+
+.gtasks-title.completed {
+  text-decoration: line-through;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.gtasks-meta {
+  font-size: 0.85em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.gtasks-meta.overdue {
+  color: #ff7b63;
+}
+
+.gtasks-editor {
+  spacing: 6px;
+  padding-top: 8px;
+}
+
+.gtasks-editor-row {
+  spacing: 6px;
+}
+
+.gtasks-entry-error {
+  border: 1px solid #e01b24;
+}
+
+.gtasks-small-button {
+  padding: 4px 10px;
+  min-height: 0;
+  font-size: 0.9em;
+}
+
+.gtasks-delete {
+  color: #ff7b63;
+}
+
+.gtasks-section-title,
+.gtasks-empty {
+  font-size: 0.9em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.gtasks-toolbar {
+  spacing: 4px;
+}
+
+.gtasks-icon-button {
+  padding: 6px;
+}
+
+.gtasks-icon-button:checked {
+  background-color: rgba(255, 255, 255, 0.15);
+}
