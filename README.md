@@ -49,14 +49,34 @@ Refresh token хранится в связке ключей GNOME (libsecret), �
 Зависимости обычно уже стоят: `gir1.2-secret-1` (Ubuntu/Debian) или `libsecret` (Fedora/Arch),
 плюс `glib-compile-schemas` и `zip` для сборки.
 
-## Отладка
+## Разработка без перезахода в сеанс
+
+На Wayland GNOME подхватывает новый код расширения только после перезахода. Чтобы не выходить
+каждый раз, используй `dev.sh`: он собирает и ставит расширение, а потом запускает GNOME Shell
+во вложенном окне с новым кодом и выводит его логи. Закрыл окно, поправил код, запустил снова.
+
+```sh
+sudo apt install mutter-dev-bin   # один раз; на Fedora/Arch пакет mutter-devkit
+sh dev.sh                         # вложенный GNOME Shell с новой версией
+sh dev.sh prefs                   # только окно настроек: для prefs.js перезаход не нужен
+```
+
+Во вложенной сессии своя шина D-Bus, поэтому связка ключей может один раз попросить пароль.
+
+Чтобы Client ID не терялся между сборками, его можно один раз сохранить в настройки
+(после установки расширения):
+
+```sh
+S=~/.local/share/gnome-shell/extensions/google-tasks@teppopgamer/schemas
+gsettings --schemadir $S set org.gnome.shell.extensions.google-tasks client-id 'ТВОЙ_CLIENT_ID'
+gsettings --schemadir $S set org.gnome.shell.extensions.google-tasks client-secret 'ТВОЙ_SECRET'
+```
+
+Логи основной сессии:
 
 ```sh
 journalctl -f -o cat /usr/bin/gnome-shell | grep -i google-tasks
 ```
-
-Для быстрой проверки без перезахода на Wayland:
-`dbus-run-session gnome-shell --devkit --wayland` (GNOME 49) или `--nested --wayland` (45–48).
 
 ## Устройство
 
@@ -65,6 +85,7 @@ journalctl -f -o cat /usr/bin/gnome-shell | grep -i google-tasks
 - `lib/auth.js` — OAuth (loopback + PKCE), хранение токена, HTTP.
 - `lib/api.js` — клиент Google Tasks API v1.
 - `lib/dates.js` — работа со сроками.
+- `build.sh` — сборка zip, `dev.sh` — быстрый тест во вложенном GNOME Shell.
 
 ## Лицензия
 
