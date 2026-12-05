@@ -13,9 +13,9 @@
       <default>''</default>
       <summary>ID of the task list new tasks are added to</summary>
     </key>
-    <key name="important-keywords" type="as">
-      <default>['важн', 'срочн', 'important', 'urgent', 'priority', 'приоритет', '🔥', '❗', '⭐']</default>
-      <summary>Task lists whose title contains one of these go first</summary>
+    <key name="priority-lists" type="as">
+      <default>['Срочная', 'Среднесрочная', 'Несрочная']</default>
+      <summary>Task lists shown first, in this order (matched by name)</summary>
     </key>
     <key name="collapsed-lists" type="as">
       <default>[]</default>
