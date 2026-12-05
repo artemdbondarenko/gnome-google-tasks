@@ -19,6 +19,24 @@ if [ "$1" = "prefs" ]; then
     exit 0
 fi
 
+# The nested shell gets its own D-Bus, so it can't reach the keyring.
+# Copy the refresh token into a private temp file for it (removed on exit).
+TOKEN_FILE="$(mktemp)"
+chmod 600 "$TOKEN_FILE"
+trap 'rm -f "$TOKEN_FILE"' EXIT INT TERM
+python3 - "$TOKEN_FILE" <<'PY' || echo "dev.sh: no token in the keyring, sign in from preferences first"
+import sys, gi
+gi.require_version('Secret', '1')
+from gi.repository import Secret
+schema = Secret.Schema.new('org.gnome.shell.extensions.google-tasks', Secret.SchemaFlags.NONE,
+                           {'account': Secret.SchemaAttributeType.STRING})
+token = Secret.password_lookup_sync(schema, {'account': 'default'}, None)
+if not token:
+    sys.exit(1)
+open(sys.argv[1], 'w').write(token)
+PY
+export GTASKS_DEV_TOKEN_FILE="$TOKEN_FILE"
+
 export G_MESSAGES_DEBUG=all
 export SHELL_DEBUG=all
 export MUTTER_DEBUG_DUMMY_MODE_SPECS="${MUTTER_DEBUG_DUMMY_MODE_SPECS:-1600x1000}"
@@ -28,4 +46,4 @@ if [ "$(gnome-shell --version | awk '{print int($3)}')" -ge 49 ]; then
 else
     MODE=--nested
 fi
-dbus-run-session gnome-shell $MODE --wayland 2>&1 | grep --line-buffered -i -E 'google-tasks|JS ERROR|Extension'
+dbus-run-session gnome-shell $MODE --wayland 2>&1 | grep --line-buffered -i -E 'google-tasks|JS ERROR|Extension' || true
