@@ -316,7 +316,7 @@ class Indicator extends PanelMenu.Button {
 
         this._lists = [];
         this._tasksByList = {};
-        this._targetListId = this._settings.get_string('selected-list');
+        this._targetListId = null; // chosen with "+" until the menu closes
         this._state = 'idle'; // idle | loading | setup | signin | error
         this._error = '';
         this._editingItem = null;
@@ -350,6 +350,7 @@ class Indicator extends PanelMenu.Button {
                 this._closeEditor();
                 this._newEntry.text = '';
                 this._expandOverrides.clear();
+                this._targetListId = null;
                 this._render();
             }
         });
@@ -486,9 +487,12 @@ class Indicator extends PanelMenu.Button {
             (rank(a) - rank(b) || 0) || name(a).localeCompare(name(b)));
     }
 
+    /** Where new tasks go: the list picked with "+", else the first priority list («Срочные»), else the first list. */
     _targetList() {
         const ordered = this._orderedLists();
-        return ordered.find(l => l.id === this._targetListId) ?? ordered[0] ?? null;
+        return ordered.find(l => l.id === this._targetListId) ??
+            ordered.find(l => this._priorityRank(l) === 0) ??
+            ordered[0] ?? null;
     }
 
     async _refresh() {
@@ -622,7 +626,6 @@ class Indicator extends PanelMenu.Button {
 
     _setTarget(listId) {
         this._targetListId = listId;
-        this._settings.set_string('selected-list', listId);
         this._updateNewEntry();
         this._newEntry.grab_key_focus();
     }
