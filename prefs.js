@@ -6,6 +6,7 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 
 import * as Auth from './lib/auth.js';
 import {TasksClient} from './lib/api.js';
+import {stemListName} from './lib/names.js';
 
 const CONSOLE_URL = 'https://console.cloud.google.com/apis/credentials';
 
@@ -134,7 +135,7 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
             title: 'Списки задач',
             description: 'Эти списки всегда идут в меню первыми и в указанном порядке, остальные идут ' +
                 'по алфавиту, с иконками приоритета: красный блокер, жёлтый мажор, серый минор. ' +
-                'Сравнивается название без учёта регистра и эмодзи. Счётчик в панели считает первый список.',
+                'Сравнивается название без учёта регистра, эмодзи и окончаний («Срочные» = «Срочная»). Счётчик в панели считает первый список.',
         });
         page.add(listsGroup);
 
@@ -157,10 +158,9 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
             createButton.sensitive = false;
             try {
                 const client = new TasksClient(settings);
-                const existing = new Set((await client.getLists())
-                    .map(l => l.title.trim().toLowerCase()));
+                const existing = new Set((await client.getLists()).map(l => stemListName(l.title)));
                 const missing = settings.get_strv('priority-lists')
-                    .filter(t => !existing.has(t.trim().toLowerCase()));
+                    .filter(t => !existing.has(stemListName(t)));
                 for (const title of missing)
                     await client.insertList(title);
                 if (missing.length)
