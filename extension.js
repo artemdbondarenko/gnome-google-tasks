@@ -13,6 +13,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {TasksClient} from './lib/api.js';
 import {AuthError, abortAll} from './lib/auth.js';
 import * as Dates from './lib/dates.js';
+import {splitEmoji, normalizeListName, stemListName} from './lib/names.js';
 
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
 Gio._promisify(Gio.File.prototype, 'replace_contents_bytes_async', 'replace_contents_finish');
@@ -39,19 +40,6 @@ function compareTasks(a, b) {
 
 // Jira-like: blocker (red), major (yellow), minor (grey).
 const PRIORITY_ICONS = ['priority-urgent.svg', 'priority-medium.svg', 'priority-low.svg'];
-
-const LEADING_EMOJI = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})*)\s*/u;
-
-/** "🔥 Важное" -> {emoji: "🔥", name: "Важное"} */
-function splitEmoji(title) {
-    const m = (title ?? '').match(LEADING_EMOJI);
-    return m ? {emoji: m[1], name: title.slice(m[0].length)} : {emoji: '', name: title ?? ''};
-}
-
-/** "🔥 Срочная " -> "срочная" */
-function normalizeListName(title) {
-    return splitEmoji(title).name.trim().toLowerCase();
-}
 
 // ---------- one task row (with an inline editor) ----------
 
@@ -388,10 +376,10 @@ class Indicator extends PanelMenu.Button {
 
     // ----- data -----
 
-    /** Priority rank of a list: index in "priority-lists" (matched by name, emoji and case ignored), or -1. */
+    /** Priority rank of a list: index in "priority-lists" (matched by name; emoji, case and word endings ignored), or -1. */
     _priorityRank(list) {
-        const name = normalizeListName(list.title);
-        return this._settings.get_strv('priority-lists').map(normalizeListName).indexOf(name);
+        const stem = stemListName(list.title);
+        return this._settings.get_strv('priority-lists').map(stemListName).indexOf(stem);
     }
 
     /** Priority lists first, in the configured order; the rest alphabetically. */
