@@ -41,6 +41,62 @@ function compareTasks(a, b) {
 // Jira-like: blocker (red), major (yellow), minor (grey).
 const PRIORITY_ICONS = ['priority-urgent.svg', 'priority-medium.svg', 'priority-low.svg'];
 
+// ---------- hover popup ----------
+
+const TOOLTIP_DELAY_MS = 450;
+let _tooltip = null;
+let _tooltipTimer = 0;
+
+function hideTooltip() {
+    if (_tooltipTimer) {
+        GLib.source_remove(_tooltipTimer);
+        _tooltipTimer = 0;
+    }
+    _tooltip?.destroy();
+    _tooltip = null;
+}
+
+function scheduleTooltip(anchor, title, notes) {
+    hideTooltip();
+    _tooltipTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TOOLTIP_DELAY_MS, () => {
+        _tooltipTimer = 0;
+        if (anchor.hover && anchor.get_stage())
+            showTooltip(title, notes);
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+function showTooltip(title, notes) {
+    hideTooltip();
+    const box = vbox({style_class: 'gtasks-tooltip'});
+    for (const [text, cls] of [[title, 'gtasks-tooltip-title'], [notes, 'gtasks-tooltip-notes']]) {
+        if (!text)
+            continue;
+        const label = new St.Label({text, style_class: cls});
+        label.clutter_text.line_wrap = true;
+        label.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        box.add_child(label);
+    }
+    Main.layoutManager.uiGroup.add_child(box);
+    Main.layoutManager.uiGroup.set_child_above_sibling(box, null);
+
+    // Next to the pointer, kept inside the monitor.
+    const [px, py] = global.get_pointer();
+    const monitor = Main.layoutManager.currentMonitor;
+    const [, natW] = box.get_preferred_width(-1);
+    const width = Math.min(natW, monitor.width - 20);
+    const [, natH] = box.get_preferred_height(width);
+    let x = px + 14;
+    let y = py + 18;
+    if (x + width > monitor.x + monitor.width - 10)
+        x = Math.max(monitor.x + 10, px - width - 14);
+    if (y + natH > monitor.y + monitor.height - 10)
+        y = Math.max(monitor.y + 10, py - natH - 10);
+    box.set_position(Math.round(x), Math.round(y));
+    _tooltip = box;
+}
+
 // ---------- one task row (with an inline editor) ----------
 
 const TaskItem = GObject.registerClass(
@@ -79,8 +135,11 @@ class TaskItem extends PopupMenu.PopupBaseMenuItem {
             style_class: `gtasks-title${completed ? ' completed' : ''}`,
             x_expand: true,
         });
+        // Up to two lines; the height cap is in the stylesheet (.gtasks-title max-height),
+        // Pango then ellipsizes the end of the second line.
         title.clutter_text.line_wrap = true;
-        title.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        title.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         textBox.add_child(title);
 
         const meta = [];
@@ -107,8 +166,22 @@ class TaskItem extends PopupMenu.PopupBaseMenuItem {
             style_class: 'gtasks-text-button',
             can_focus: true,
         });
-        textButton.connect('clicked', () => this._handlers.onEdit(this));
+        textButton.connect('clicked', () => {
+            hideTooltip();
+            this._handlers.onEdit(this);
+        });
         row.add_child(textButton);
+
+        // Hover popup with the full title and notes.
+        if (task.notes) {
+            textButton.connect('notify::hover', () => {
+                if (textButton.hover && !this.editing)
+                    scheduleTooltip(textButton, task.title, task.notes);
+                else
+                    hideTooltip();
+            });
+            this.connect('destroy', () => hideTooltip());
+        }
 
         this._content = content;
         this._editor = null;
@@ -255,6 +328,7 @@ class Indicator extends PanelMenu.Button {
             if (open) {
                 this._refresh();
             } else {
+                hideTooltip();
                 this._closeEditor();
                 this._newEntry.text = '';
             }
@@ -562,6 +636,7 @@ class Indicator extends PanelMenu.Button {
         this._closeEditor();
         if (item.task.id.startsWith('local-'))
             return; // not saved on Google yet
+        hideTooltip();
         this._editingItem = item;
         item.openEditor();
     }
@@ -787,6 +862,7 @@ class Indicator extends PanelMenu.Button {
 
     _onDestroy() {
         this._destroyed = true;
+        hideTooltip();
         if (this._timerId) {
             GLib.source_remove(this._timerId);
             this._timerId = 0;
