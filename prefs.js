@@ -5,6 +5,7 @@ import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import * as Auth from './lib/auth.js';
+import {TasksClient} from './lib/api.js';
 
 const CONSOLE_URL = 'https://console.cloud.google.com/apis/credentials';
 
@@ -119,7 +120,7 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
 
         const counterRow = new Adw.SwitchRow({
             title: 'Счётчик в панели',
-            subtitle: 'Число невыполненных задач в важных списках (или во всех, если важных нет)',
+            subtitle: 'Число невыполненных задач в первом приоритетном списке (или во всех, если его нет)',
         });
         settings.bind('show-counter', counterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         view.add(counterRow);
@@ -131,19 +132,46 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
         // ----- task lists -----
         const listsGroup = new Adw.PreferencesGroup({
             title: 'Списки задач',
-            description: 'Списки, в названии которых есть одно из этих слов, идут в меню первыми ' +
-                'и попадают в счётчик. Остальные идут по алфавиту. Эмодзи в начале названия ' +
-                'списка показывается как его иконка.',
+            description: 'Эти списки всегда идут в меню первыми и в указанном порядке, остальные идут ' +
+                'по алфавиту. Сравнивается название без учёта регистра и эмодзи. Эмодзи в начале ' +
+                'названия списка показывается как его иконка. Счётчик в панели считает первый список.',
         });
         page.add(listsGroup);
 
-        const keywordsRow = new Adw.EntryRow({title: 'Слова для важных списков (через запятую)'});
-        keywordsRow.text = settings.get_strv('important-keywords').join(', ');
-        keywordsRow.connect('changed', () => {
-            settings.set_strv('important-keywords',
-                keywordsRow.text.split(',').map(k => k.trim()).filter(k => k));
+        const priorityRow = new Adw.EntryRow({title: 'Приоритетные списки (через запятую)'});
+        priorityRow.text = settings.get_strv('priority-lists').join(', ');
+        priorityRow.connect('changed', () => {
+            settings.set_strv('priority-lists',
+                priorityRow.text.split(',').map(k => k.trim()).filter(k => k));
         });
-        listsGroup.add(keywordsRow);
+        listsGroup.add(priorityRow);
+
+        const createRow = new Adw.ActionRow({
+            title: 'Создать недостающие списки в Google Tasks',
+            subtitle: 'Создаёт приоритетные списки, которых ещё нет в аккаунте',
+        });
+        const createButton = new Gtk.Button({label: 'Создать', valign: Gtk.Align.CENTER});
+        createRow.add_suffix(createButton);
+        listsGroup.add(createRow);
+        createButton.connect('clicked', async () => {
+            createButton.sensitive = false;
+            try {
+                const client = new TasksClient(settings);
+                const existing = new Set((await client.getLists())
+                    .map(l => l.title.trim().toLowerCase()));
+                const missing = settings.get_strv('priority-lists')
+                    .filter(t => !existing.has(t.trim().toLowerCase()));
+                for (const title of missing)
+                    await client.insertList(title);
+                if (missing.length)
+                    bump();
+                toast(missing.length ? `Создано: ${missing.join(', ')}` : 'Все списки уже есть');
+            } catch (e) {
+                toast(e instanceof Auth.AuthError ? 'Сначала войди в аккаунт Google' : e.message);
+            } finally {
+                createButton.sensitive = true;
+            }
+        });
 
         // ----- sync -----
         const sync = new Adw.PreferencesGroup({title: 'Синхронизация'});

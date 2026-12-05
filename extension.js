@@ -45,6 +45,11 @@ function splitEmoji(title) {
     return m ? {emoji: m[1], name: title.slice(m[0].length)} : {emoji: '', name: title ?? ''};
 }
 
+/** "🔥 Срочная " -> "срочная" */
+function normalizeListName(title) {
+    return splitEmoji(title).name.trim().toLowerCase();
+}
+
 // ---------- one task row (with an inline editor) ----------
 
 const TaskItem = GObject.registerClass(
@@ -267,7 +272,7 @@ class Indicator extends PanelMenu.Button {
         this._settingsIds = [
             this._settings.connect('changed::show-completed', () => this._render()),
             this._settings.connect('changed::show-counter', () => this._render()),
-            this._settings.connect('changed::important-keywords', () => this._render()),
+            this._settings.connect('changed::priority-lists', () => this._render()),
             this._settings.connect('changed::collapsed-lists', () => this._render()),
             this._settings.connect('changed::sync-interval', () => this._startTimer()),
             this._settings.connect('changed::auth-generation', () => this._onAuthChanged()),
@@ -380,18 +385,21 @@ class Indicator extends PanelMenu.Button {
 
     // ----- data -----
 
-    /** Important lists (title matches a keyword) first, then the rest; alphabetical within each group. */
-    _orderedLists() {
-        const important = l => this._isImportant(l);
-        const name = l => splitEmoji(l.title).name.toLowerCase();
-        return [...this._lists].sort((a, b) =>
-            (important(b) - important(a)) || name(a).localeCompare(name(b)));
+    /** Priority rank of a list: index in "priority-lists" (matched by name, emoji and case ignored), or -1. */
+    _priorityRank(list) {
+        const name = normalizeListName(list.title);
+        return this._settings.get_strv('priority-lists').map(normalizeListName).indexOf(name);
     }
 
-    _isImportant(list) {
-        const keywords = this._settings.get_strv('important-keywords')
-            .map(k => k.trim().toLowerCase()).filter(k => k);
-        return keywords.some(k => list.title.toLowerCase().includes(k));
+    /** Priority lists first, in the configured order; the rest alphabetically. */
+    _orderedLists() {
+        const rank = l => {
+            const r = this._priorityRank(l);
+            return r < 0 ? Infinity : r;
+        };
+        const name = l => normalizeListName(l.title);
+        return [...this._lists].sort((a, b) =>
+            (rank(a) - rank(b) || 0) || name(a).localeCompare(name(b)));
     }
 
     _targetList() {
@@ -586,9 +594,9 @@ class Indicator extends PanelMenu.Button {
         const lists = this._orderedLists();
         const openOf = id => (this._tasksByList[id] ?? []).filter(t => !t.deleted && t.status !== 'completed');
 
-        // Panel counter: open tasks in important lists, or in all lists if none is important.
-        const important = lists.filter(l => this._isImportant(l));
-        const counted = important.length ? important : lists;
+        // Panel counter: open tasks in the first priority list ("Срочная"), or in all lists if it doesn't exist.
+        const urgent = lists.filter(l => this._priorityRank(l) === 0);
+        const counted = urgent.length ? urgent : lists;
         const count = counted.reduce((n, l) => n + openOf(l.id).length, 0);
         this._counter.text = String(count);
         this._counter.visible = configured && count > 0 &&
@@ -641,8 +649,9 @@ class Indicator extends PanelMenu.Button {
         const item = new PopupMenu.PopupBaseMenuItem({
             activate: false, can_focus: false, style_class: 'gtasks-list-header',
         });
-        if (this._isImportant(list))
-            item.add_style_class_name('important');
+        const rank = this._priorityRank(list);
+        if (rank >= 0)
+            item.add_style_class_name(`priority-${Math.min(rank, 2)}`);
         const {emoji, name} = splitEmoji(list.title);
 
         const box = new St.BoxLayout({x_expand: true, style_class: 'gtasks-list-header-box'});
