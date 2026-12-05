@@ -108,3 +108,48 @@
 .gtasks-icon-button:checked {
   background-color: rgba(255, 255, 255, 0.15);
 }
+
+.gtasks-list-header {
+  padding-top: 8px;
+  padding-bottom: 4px;
+}
+
+.gtasks-list-header-box {
+  spacing: 6px;
+}
+
+.gtasks-list-arrow {
+  icon-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.gtasks-list-emoji {
+  font-size: 1.1em;
+}
+
+.gtasks-list-title {
+  font-weight: bold;
+}
+
+.gtasks-list-header.important .gtasks-list-title {
+  color: #ffa348;
+}
+
+.gtasks-list-count {
+  font-size: 0.85em;
+  padding: 0 7px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.gtasks-list-add {
+  padding: 4px;
+}
+
+.gtasks-list-add.active {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.gtasks-in-section {
+  padding-left: 30px;
+}

@@ -37,6 +37,14 @@ function compareTasks(a, b) {
     return (a.position ?? '').localeCompare(b.position ?? '');
 }
 
+const LEADING_EMOJI = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})*)\s*/u;
+
+/** "🔥 Важное" -> {emoji: "🔥", name: "Важное"} */
+function splitEmoji(title) {
+    const m = (title ?? '').match(LEADING_EMOJI);
+    return m ? {emoji: m[1], name: title.slice(m[0].length)} : {emoji: '', name: title ?? ''};
+}
+
 // ---------- one task row (with an inline editor) ----------
 
 const TaskItem = GObject.registerClass(
@@ -222,7 +230,7 @@ class Indicator extends PanelMenu.Button {
 
         this._lists = [];
         this._tasksByList = {};
-        this._listId = this._settings.get_string('selected-list');
+        this._targetListId = this._settings.get_string('selected-list');
         this._state = 'idle'; // idle | loading | setup | signin | error
         this._error = '';
         this._editingItem = null;
@@ -259,6 +267,8 @@ class Indicator extends PanelMenu.Button {
         this._settingsIds = [
             this._settings.connect('changed::show-completed', () => this._render()),
             this._settings.connect('changed::show-counter', () => this._render()),
+            this._settings.connect('changed::important-keywords', () => this._render()),
+            this._settings.connect('changed::collapsed-lists', () => this._render()),
             this._settings.connect('changed::sync-interval', () => this._startTimer()),
             this._settings.connect('changed::auth-generation', () => this._onAuthChanged()),
             this._settings.connect('changed::client-id', () => this._onAuthChanged()),
@@ -275,10 +285,6 @@ class Indicator extends PanelMenu.Button {
     _buildMenu() {
         this.menu.box.add_style_class_name('gtasks-menu');
 
-        this._listMenu = new PopupMenu.PopupSubMenuMenuItem('Задачи');
-        this._listMenu.add_style_class_name('gtasks-list-switcher');
-        this.menu.addMenuItem(this._listMenu);
-
         this._statusItem = new PopupMenu.PopupMenuItem('', {reactive: false, can_focus: false});
         this._statusItem.label.clutter_text.line_wrap = true;
         this._statusItem.add_style_class_name('gtasks-status');
@@ -288,7 +294,7 @@ class Indicator extends PanelMenu.Button {
         this._actionItem.connect('activate', () => this._openPrefs());
         this.menu.addMenuItem(this._actionItem);
 
-        // Scrollable task area.
+        // Scrollable task area: one section per task list.
         this._tasksSection = new PopupMenu.PopupMenuSection();
         const scroll = new St.ScrollView({
             style_class: 'gtasks-scroll',
@@ -304,7 +310,7 @@ class Indicator extends PanelMenu.Button {
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        // New task entry.
+        // New task entry (goes to the target list, chosen with "+" on a section).
         this._newItem = new PopupMenu.PopupBaseMenuItem({
             activate: false, can_focus: false, hover: false, style_class: 'gtasks-new',
         });
@@ -341,9 +347,9 @@ class Indicator extends PanelMenu.Button {
         this._render();
     }
 
-    _iconButton(iconName, accessibleName, callback) {
+    _iconButton(iconName, accessibleName, callback, extraClass = '') {
         const button = new St.Button({
-            style_class: 'icon-button gtasks-icon-button',
+            style_class: `icon-button gtasks-icon-button ${extraClass}`,
             child: new St.Icon({icon_name: iconName}),
             accessible_name: accessibleName,
             can_focus: true,
@@ -374,12 +380,23 @@ class Indicator extends PanelMenu.Button {
 
     // ----- data -----
 
-    get _tasks() {
-        return this._tasksByList[this._listId] ?? [];
+    /** Important lists (title matches a keyword) first, then the rest; alphabetical within each group. */
+    _orderedLists() {
+        const important = l => this._isImportant(l);
+        const name = l => splitEmoji(l.title).name.toLowerCase();
+        return [...this._lists].sort((a, b) =>
+            (important(b) - important(a)) || name(a).localeCompare(name(b)));
     }
 
-    set _tasks(tasks) {
-        this._tasksByList[this._listId] = tasks;
+    _isImportant(list) {
+        const keywords = this._settings.get_strv('important-keywords')
+            .map(k => k.trim().toLowerCase()).filter(k => k);
+        return keywords.some(k => list.title.toLowerCase().includes(k));
+    }
+
+    _targetList() {
+        const ordered = this._orderedLists();
+        return ordered.find(l => l.id === this._targetListId) ?? ordered[0] ?? null;
     }
 
     async _refresh() {
@@ -400,18 +417,14 @@ class Indicator extends PanelMenu.Button {
             const lists = await this._client.getLists();
             if (this._destroyed)
                 return;
+            const results = await Promise.all(lists.map(l => this._client.getTasks(l.id)));
+            if (this._destroyed)
+                return;
             this._lists = lists.map(l => ({id: l.id, title: l.title}));
-            if (!this._lists.some(l => l.id === this._listId)) {
-                this._listId = this._lists[0]?.id ?? '';
-                this._settings.set_string('selected-list', this._listId);
-            }
-            if (this._listId) {
-                const listId = this._listId;
-                const tasks = await this._client.getTasks(listId);
-                if (this._destroyed)
-                    return;
-                this._tasksByList[listId] = tasks;
-            }
+            this._tasksByList = {};
+            lists.forEach((l, i) => {
+                this._tasksByList[l.id] = results[i];
+            });
             this._lastSync = GLib.DateTime.new_now_local();
             this._setState('idle');
             this._saveCache();
@@ -436,11 +449,10 @@ class Indicator extends PanelMenu.Button {
     }
 
     async _mutate(description, localChange, remoteCall) {
-        const listId = this._listId;
         localChange();
         this._render();
         try {
-            await remoteCall(listId);
+            await remoteCall();
             this._saveCache();
         } catch (e) {
             if (this._destroyed)
@@ -456,11 +468,10 @@ class Indicator extends PanelMenu.Button {
         const i = tasks.findIndex(t => t.id === oldId);
         if (i >= 0)
             tasks[i] = task;
-        if (listId === this._listId)
-            this._render();
+        this._render();
     }
 
-    _toggleTask(task) {
+    _toggleTask(listId, task) {
         if (task.id.startsWith('local-'))
             return; // not saved on Google yet
         const done = task.status !== 'completed';
@@ -469,7 +480,7 @@ class Indicator extends PanelMenu.Button {
                 task.status = done ? 'completed' : 'needsAction';
                 task.completed = done ? Dates.nowRfc3339() : undefined;
             },
-            async listId => {
+            async () => {
                 const updated = await this._client.patchTask(listId, task.id,
                     done ? {status: 'completed'} : {status: 'needsAction', completed: null});
                 this._replaceTask(listId, task.id, updated);
@@ -478,47 +489,68 @@ class Indicator extends PanelMenu.Button {
 
     _addTask() {
         const title = this._newEntry.text.trim();
-        if (!title || !this._listId || this._state === 'setup' || this._state === 'signin')
+        const list = this._targetList();
+        if (!title || !list || this._state === 'setup' || this._state === 'signin')
             return;
         this._newEntry.text = '';
+        const listId = list.id;
         const tempId = `local-${GLib.uuid_string_random()}`;
         const temp = {id: tempId, title, status: 'needsAction', position: ''};
         this._mutate('добавить задачу',
-            () => this._tasks.unshift(temp),
-            async listId => {
+            () => {
+                this._tasksByList[listId] ??= [];
+                this._tasksByList[listId].unshift(temp);
+            },
+            async () => {
                 const created = await this._client.insertTask(listId, {title});
                 this._replaceTask(listId, tempId, created);
             });
     }
 
-    _saveTask(task, patch) {
+    _saveTask(listId, task, patch) {
         this._closeEditor();
         this._mutate('сохранить задачу',
             () => Object.assign(task, patch),
-            async listId => {
+            async () => {
                 const updated = await this._client.patchTask(listId, task.id, patch);
                 this._replaceTask(listId, task.id, updated);
             });
     }
 
-    _deleteTask(task) {
+    _deleteTask(listId, task) {
         this._closeEditor();
         this._mutate('удалить задачу',
             () => {
                 // Google deletes subtasks together with the parent.
-                this._tasks = this._tasks.filter(t => t.id !== task.id && t.parent !== task.id);
+                this._tasksByList[listId] = (this._tasksByList[listId] ?? [])
+                    .filter(t => t.id !== task.id && t.parent !== task.id);
             },
-            listId => this._client.deleteTask(listId, task.id));
+            () => this._client.deleteTask(listId, task.id));
     }
 
-    _selectList(listId) {
-        if (listId === this._listId)
-            return;
-        this._closeEditor();
-        this._listId = listId;
+    _setTarget(listId) {
+        this._targetListId = listId;
         this._settings.set_string('selected-list', listId);
-        this._render();
-        this._refresh();
+        this._updateNewEntry();
+        this._newEntry.grab_key_focus();
+    }
+
+    _toggleCollapsed(listId) {
+        const collapsed = this._settings.get_strv('collapsed-lists');
+        const i = collapsed.indexOf(listId);
+        if (i < 0)
+            collapsed.push(listId);
+        else
+            collapsed.splice(i, 1);
+        this._settings.set_strv('collapsed-lists', collapsed);
+    }
+
+    _updateNewEntry() {
+        const list = this._targetList();
+        const multiple = this._lists.length > 1;
+        this._newEntry.hint_text = list && multiple
+            ? `Новая задача в «${list.title}»…`
+            : 'Новая задача…';
     }
 
     // ----- editor -----
@@ -551,12 +583,15 @@ class Indicator extends PanelMenu.Button {
             return;
 
         const configured = this._state !== 'setup' && this._state !== 'signin';
-        const tasks = this._tasks.filter(t => !t.deleted);
-        const open = tasks.filter(t => t.status !== 'completed');
+        const lists = this._orderedLists();
+        const openOf = id => (this._tasksByList[id] ?? []).filter(t => !t.deleted && t.status !== 'completed');
 
-        // Panel counter.
-        this._counter.text = String(open.length);
-        this._counter.visible = configured && open.length > 0 &&
+        // Panel counter: open tasks in important lists, or in all lists if none is important.
+        const important = lists.filter(l => this._isImportant(l));
+        const counted = important.length ? important : lists;
+        const count = counted.reduce((n, l) => n + openOf(l.id).length, 0);
+        this._counter.text = String(count);
+        this._counter.visible = configured && count > 0 &&
             this._settings.get_boolean('show-counter');
 
         // Status + action rows.
@@ -569,9 +604,9 @@ class Indicator extends PanelMenu.Button {
         this._statusItem.visible = !!status;
         this._actionItem.label.text = this._state === 'setup' ? 'Открыть настройки' : 'Войти в Google…';
         this._actionItem.visible = !configured;
-        this._listMenu.visible = configured && this._lists.length > 0;
-        this._newItem.visible = configured && !!this._listId;
+        this._newItem.visible = configured && lists.length > 0;
         this._scroll.visible = configured;
+        this._updateNewEntry();
 
         const showCompleted = this._settings.get_boolean('show-completed');
         this._completedButton.checked = showCompleted;
@@ -580,8 +615,6 @@ class Indicator extends PanelMenu.Button {
         this._syncLabel.text = this._state === 'loading'
             ? 'Синхронизация…'
             : this._lastSync ? `Обновлено в ${this._lastSync.format('%H:%M')}` : '';
-
-        this._renderLists();
 
         // Don't rebuild rows under an open editor; do it when it closes.
         if (this._editingItem) {
@@ -593,11 +626,79 @@ class Indicator extends PanelMenu.Button {
         if (!configured)
             return;
 
+        const collapsed = new Set(this._settings.get_strv('collapsed-lists'));
+        const showHeaders = lists.length > 1;
+        for (const list of lists) {
+            const isCollapsed = showHeaders && collapsed.has(list.id);
+            if (showHeaders)
+                this._renderHeader(list, openOf(list.id).length, isCollapsed);
+            if (!isCollapsed)
+                this._renderListTasks(list, showCompleted, showHeaders);
+        }
+    }
+
+    _renderHeader(list, openCount, isCollapsed) {
+        const item = new PopupMenu.PopupBaseMenuItem({
+            activate: false, can_focus: false, style_class: 'gtasks-list-header',
+        });
+        if (this._isImportant(list))
+            item.add_style_class_name('important');
+        const {emoji, name} = splitEmoji(list.title);
+
+        const box = new St.BoxLayout({x_expand: true, style_class: 'gtasks-list-header-box'});
+        box.add_child(new St.Icon({
+            icon_name: isCollapsed ? 'pan-end-symbolic' : 'pan-down-symbolic',
+            style_class: 'gtasks-list-arrow',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        if (emoji) {
+            box.add_child(new St.Label({
+                text: emoji, style_class: 'gtasks-list-emoji', y_align: Clutter.ActorAlign.CENTER,
+            }));
+        }
+        const title = new St.Label({
+            text: name || list.title, style_class: 'gtasks-list-title',
+            x_expand: true, y_align: Clutter.ActorAlign.CENTER,
+        });
+        title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        box.add_child(title);
+        if (openCount > 0) {
+            box.add_child(new St.Label({
+                text: String(openCount), style_class: 'gtasks-list-count', y_align: Clutter.ActorAlign.CENTER,
+            }));
+        }
+
+        const toggle = new St.Button({
+            child: box, x_expand: true, x_align: Clutter.ActorAlign.FILL,
+            style_class: 'gtasks-text-button', can_focus: true,
+            accessible_name: isCollapsed ? `Развернуть «${list.title}»` : `Свернуть «${list.title}»`,
+        });
+        toggle.connect('clicked', () => this._toggleCollapsed(list.id));
+        item.add_child(toggle);
+
+        const add = this._iconButton('list-add-symbolic', `Добавить задачу в «${list.title}»`,
+            () => this._setTarget(list.id), 'gtasks-list-add');
+        if (this._targetList()?.id === list.id)
+            add.add_style_class_name('active');
+        item.add_child(add);
+
+        this._tasksSection.addMenuItem(item);
+    }
+
+    _renderListTasks(list, showCompleted, indented) {
+        const tasks = (this._tasksByList[list.id] ?? []).filter(t => !t.deleted);
+        const open = tasks.filter(t => t.status !== 'completed');
         const handlers = {
-            onToggle: t => this._toggleTask(t),
+            onToggle: t => this._toggleTask(list.id, t),
             onEdit: item => this._toggleEditor(item),
-            onSave: (t, patch) => this._saveTask(t, patch),
-            onDelete: t => this._deleteTask(t),
+            onSave: (t, patch) => this._saveTask(list.id, t, patch),
+            onDelete: t => this._deleteTask(list.id, t),
+        };
+        const add = (t, depth) => {
+            const item = new TaskItem(t, {depth, handlers});
+            if (indented)
+                item.add_style_class_name('gtasks-in-section');
+            this._tasksSection.addMenuItem(item);
         };
 
         // Open tasks as a tree (subtasks under parents).
@@ -615,14 +716,17 @@ class Indicator extends PanelMenu.Button {
         }
         roots.sort(compareTasks);
         for (const t of roots) {
-            this._tasksSection.addMenuItem(new TaskItem(t, {depth: 0, handlers}));
+            add(t, 0);
             for (const c of (children.get(t.id) ?? []).sort(compareTasks))
-                this._tasksSection.addMenuItem(new TaskItem(c, {depth: 1, handlers}));
+                add(c, 1);
         }
 
-        if (open.length === 0 && this._listId && this._state !== 'loading') {
-            const empty = new PopupMenu.PopupMenuItem('Все задачи выполнены 🎉', {reactive: false});
+        if (open.length === 0 && this._state !== 'loading') {
+            const empty = new PopupMenu.PopupMenuItem(
+                tasks.length ? 'Все задачи выполнены 🎉' : 'Задач нет', {reactive: false});
             empty.add_style_class_name('gtasks-empty');
+            if (indented)
+                empty.add_style_class_name('gtasks-in-section');
             this._tasksSection.addMenuItem(empty);
         }
 
@@ -630,25 +734,12 @@ class Indicator extends PanelMenu.Button {
         if (showCompleted && completed.length > 0) {
             const header = new PopupMenu.PopupMenuItem(`Выполнено (${completed.length})`, {reactive: false});
             header.add_style_class_name('gtasks-section-title');
+            if (indented)
+                header.add_style_class_name('gtasks-in-section');
             this._tasksSection.addMenuItem(header);
             completed.sort((a, b) => (b.completed ?? '').localeCompare(a.completed ?? ''));
             for (const t of completed)
-                this._tasksSection.addMenuItem(new TaskItem(t, {depth: 0, handlers}));
-        }
-    }
-
-    _renderLists() {
-        const current = this._lists.find(l => l.id === this._listId);
-        this._listMenu.label.text = current?.title ?? 'Задачи';
-        this._listMenu.menu.removeAll();
-        for (const list of this._lists) {
-            const item = new PopupMenu.PopupMenuItem(list.title);
-            if (list.id === this._listId)
-                item.setOrnament(PopupMenu.Ornament.CHECK);
-            else
-                item.setOrnament(PopupMenu.Ornament.NONE);
-            item.connect('activate', () => this._selectList(list.id));
-            this._listMenu.menu.addMenuItem(item);
+                add(t, 0);
         }
     }
 

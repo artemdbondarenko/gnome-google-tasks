@@ -119,7 +119,7 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
 
         const counterRow = new Adw.SwitchRow({
             title: 'Счётчик в панели',
-            subtitle: 'Число невыполненных задач рядом с иконкой',
+            subtitle: 'Число невыполненных задач в важных списках (или во всех, если важных нет)',
         });
         settings.bind('show-counter', counterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         view.add(counterRow);
@@ -127,6 +127,23 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
         const completedRow = new Adw.SwitchRow({title: 'Показывать выполненные задачи'});
         settings.bind('show-completed', completedRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         view.add(completedRow);
+
+        // ----- task lists -----
+        const listsGroup = new Adw.PreferencesGroup({
+            title: 'Списки задач',
+            description: 'Списки, в названии которых есть одно из этих слов, идут в меню первыми ' +
+                'и попадают в счётчик. Остальные идут по алфавиту. Эмодзи в начале названия ' +
+                'списка показывается как его иконка.',
+        });
+        page.add(listsGroup);
+
+        const keywordsRow = new Adw.EntryRow({title: 'Слова для важных списков (через запятую)'});
+        keywordsRow.text = settings.get_strv('important-keywords').join(', ');
+        keywordsRow.connect('changed', () => {
+            settings.set_strv('important-keywords',
+                keywordsRow.text.split(',').map(k => k.trim()).filter(k => k));
+        });
+        listsGroup.add(keywordsRow);
 
         // ----- sync -----
         const sync = new Adw.PreferencesGroup({title: 'Синхронизация'});
