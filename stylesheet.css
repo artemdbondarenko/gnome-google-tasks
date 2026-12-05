@@ -54,6 +54,10 @@
   padding: 0;
 }
 
+.gtasks-title {
+  max-height: 2.7em;
+}
+
 .gtasks-title.completed {
   text-decoration: line-through;
   color: rgba(255, 255, 255, 0.5);
@@ -164,4 +168,24 @@
 
 .gtasks-in-section {
   padding-left: 30px;
+}
+
+.gtasks-tooltip {
+  max-width: 360px;
+  padding: 8px 12px;
+  spacing: 4px;
+  border-radius: 10px;
+  background-color: rgba(30, 30, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  color: #ffffff;
+}
+
+.gtasks-tooltip-title {
+  font-weight: bold;
+}
+
+.gtasks-tooltip-notes {
+  font-size: 0.95em;
+  color: rgba(255, 255, 255, 0.85);
 }
