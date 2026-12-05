@@ -48,6 +48,11 @@ gnome-extensions prefs google-tasks@teppopgamer
 В настройках вставь Client ID и Client secret, нажми **Войти** и подтверди доступ в браузере.
 Refresh token хранится в связке ключей GNOME (libsecret), а не в открытом виде.
 
+Пока приложение в Google Cloud в статусе **Testing**, Google выдаёт refresh token только на 7 дней:
+раз в неделю расширение попросит войти снова. Чтобы этого не было, в **OAuth consent screen →
+Publish app** переведи приложение в Production. Проверка Google для личного использования
+не нужна, при входе просто будет предупреждение «Google hasn't verified this app».
+
 Зависимости обычно уже стоят: `gir1.2-secret-1` (Ubuntu/Debian) или `libsecret` (Fedora/Arch),
 плюс `glib-compile-schemas` и `zip` для сборки.
 
@@ -64,8 +69,9 @@ sh dev.sh prefs                   # только окно настроек: дл
 ```
 
 Во вложенной сессии своя шина D-Bus и связка ключей там недоступна, поэтому `dev.sh` перед запуском
-копирует токен входа во временный файл с правами 600 и удаляет его после закрытия окна
-(нужен `python3-gi`, на Ubuntu он стоит по умолчанию).
+копирует токен входа во временный файл с правами 600 в `$XDG_RUNTIME_DIR` и удаляет его после
+закрытия окна (нужен `python3-gi`, на Ubuntu он стоит по умолчанию). Выход из аккаунта во вложенной
+сессии отключён, чтобы случайно не отозвать токен основной сессии.
 
 Чтобы Client ID не терялся между сборками, его можно один раз сохранить в настройки
 (после установки расширения):
@@ -73,8 +79,12 @@ sh dev.sh prefs                   # только окно настроек: дл
 ```sh
 S=~/.local/share/gnome-shell/extensions/google-tasks@teppopgamer/schemas
 gsettings --schemadir $S set org.gnome.shell.extensions.google-tasks client-id 'ТВОЙ_CLIENT_ID'
-gsettings --schemadir $S set org.gnome.shell.extensions.google-tasks client-secret 'ТВОЙ_SECRET'
+read -rs -p 'Client secret: ' SECRET && echo   # bash; secret не попадёт в историю
+gsettings --schemadir $S set org.gnome.shell.extensions.google-tasks client-secret "$SECRET"; unset SECRET
 ```
+
+Client ID и secret лежат в dconf открытым текстом. Для приложений типа «Desktop app» Google
+не считает secret тайной, но в публичный репозиторий его всё равно не клади.
 
 Логи основной сессии:
 

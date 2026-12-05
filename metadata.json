@@ -5,5 +5,6 @@
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
   "settings-schema": "org.gnome.shell.extensions.google-tasks",
   "url": "https://github.com/artemdbondarenko/gnome-google-tasks",
-  "version": 14
+  "version": 14,
+  "version-name": "1.0"
 }

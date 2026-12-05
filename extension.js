@@ -323,6 +323,9 @@ class Indicator extends PanelMenu.Button {
         this._expandOverrides = new Map();
         this._renderPending = false;
         this._refreshing = false;
+        this._needRefresh = false; // another refresh was asked for while one was running
+        this._mutationGen = 0; // bumped by every local change
+        this._mutationsInFlight = 0;
         this._destroyed = false;
         this._timerId = 0;
 
@@ -356,7 +359,10 @@ class Indicator extends PanelMenu.Button {
         });
 
         this._settingsIds = [
-            this._settings.connect('changed::show-completed', () => this._render()),
+            this._settings.connect('changed::show-completed', () => {
+                this._render();
+                this._refresh(); // completed tasks are fetched only when shown
+            }),
             this._settings.connect('changed::show-counter', () => this._render()),
             this._settings.connect('changed::priority-lists', () => this._render()),
             this._settings.connect('changed::sync-interval', () => this._startTimer()),
@@ -496,26 +502,42 @@ class Indicator extends PanelMenu.Button {
     }
 
     async _refresh() {
-        if (this._refreshing || this._destroyed)
+        if (this._destroyed)
             return;
+        if (this._refreshing) {
+            this._needRefresh = true;
+            return;
+        }
         this._refreshing = true;
+        this._needRefresh = false;
         try {
             if (!this._client.configured) {
                 this._setState('setup');
                 return;
             }
             if (!await this._client.hasAccount()) {
+                this._clearData();
                 this._setState('signin');
                 return;
             }
             this._setState('loading');
 
+            const gen = this._mutationGen;
+            const includeCompleted = this._settings.get_boolean('show-completed');
             const lists = await this._client.getLists();
             if (this._destroyed)
                 return;
-            const results = await Promise.all(lists.map(l => this._client.getTasks(l.id)));
+            const results = await Promise.all(lists.map(l => this._client.getTasks(l.id, includeCompleted)));
             if (this._destroyed)
                 return;
+            // A task was added/changed meanwhile, or a change is still on its way to
+            // Google: this snapshot may not have it and would undo it on screen.
+            // Keep the local state and fetch again once the changes have landed.
+            if (gen !== this._mutationGen || this._mutationsInFlight > 0) {
+                this._needRefresh = true;
+                this._setState('idle');
+                return;
+            }
             this._lists = lists.map(l => ({id: l.id, title: l.title}));
             this._tasksByList = {};
             lists.forEach((l, i) => {
@@ -528,6 +550,8 @@ class Indicator extends PanelMenu.Button {
             if (this._destroyed)
                 return;
             if (e instanceof AuthError) {
+                if (!await this._client.hasAccount().catch(() => true))
+                    this._clearData();
                 this._setState('signin');
             } else {
                 console.error(`google-tasks: refresh failed: ${e.message}`);
@@ -536,7 +560,26 @@ class Indicator extends PanelMenu.Button {
             }
         } finally {
             this._refreshing = false;
+            if (this._needRefresh && this._mutationsInFlight === 0 && !this._destroyed)
+                this._refresh();
         }
+    }
+
+    /** Signed out: forget the old account's tasks, on screen and on disk. */
+    _clearData() {
+        if (!this._lists.length && !Object.keys(this._tasksByList).length)
+            return;
+        this._lists = [];
+        this._tasksByList = {};
+        this._lastSync = null;
+        this._cacheFile.delete_async(GLib.PRIORITY_DEFAULT, null, (file, res) => {
+            try {
+                file.delete_finish(res);
+            } catch (e) {
+                if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+                    console.warn(`google-tasks: cache not deleted: ${e.message}`);
+            }
+        });
     }
 
     _setState(state) {
@@ -545,6 +588,8 @@ class Indicator extends PanelMenu.Button {
     }
 
     async _mutate(description, localChange, remoteCall) {
+        this._mutationGen++;
+        this._mutationsInFlight++;
         localChange();
         this._render();
         try {
@@ -555,7 +600,11 @@ class Indicator extends PanelMenu.Button {
                 return;
             console.error(`google-tasks: ${description} failed: ${e.message}`);
             Main.notify('Google Tasks', `Не удалось ${description}: ${e.message}`);
-            this._refresh();
+            this._needRefresh = true;
+        } finally {
+            this._mutationsInFlight--;
+            if (this._needRefresh && this._mutationsInFlight === 0 && !this._destroyed)
+                this._refresh();
         }
     }
 
