@@ -132,15 +132,19 @@
 }
 
 .gtasks-list-header.priority-0 .gtasks-list-title {
-  color: #ff7b63;
+  color: #ff6b6b;
 }
 
 .gtasks-list-header.priority-1 .gtasks-list-title {
-  color: #ffa348;
+  color: #f5c211;
 }
 
 .gtasks-list-header.priority-2 .gtasks-list-title {
-  color: #8ff0a4;
+  color: #c0bfbc;
+}
+
+.gtasks-priority-icon {
+  icon-size: 16px;
 }
 
 .gtasks-list-count {

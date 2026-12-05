@@ -37,6 +37,9 @@ function compareTasks(a, b) {
     return (a.position ?? '').localeCompare(b.position ?? '');
 }
 
+// Jira-like: blocker (red), major (yellow), minor (grey).
+const PRIORITY_ICONS = ['priority-urgent.svg', 'priority-medium.svg', 'priority-low.svg'];
+
 const LEADING_EMOJI = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})*)\s*/u;
 
 /** "🔥 Важное" -> {emoji: "🔥", name: "Важное"} */
@@ -649,9 +652,8 @@ class Indicator extends PanelMenu.Button {
         const item = new PopupMenu.PopupBaseMenuItem({
             activate: false, can_focus: false, style_class: 'gtasks-list-header',
         });
-        const rank = this._priorityRank(list);
-        if (rank >= 0)
-            item.add_style_class_name(`priority-${Math.min(rank, 2)}`);
+        if (this._priorityRank(list) >= 0)
+            item.add_style_class_name(`priority-${Math.min(this._priorityRank(list), 2)}`);
         const {emoji, name} = splitEmoji(list.title);
 
         const box = new St.BoxLayout({x_expand: true, style_class: 'gtasks-list-header-box'});
@@ -660,7 +662,15 @@ class Indicator extends PanelMenu.Button {
             style_class: 'gtasks-list-arrow',
             y_align: Clutter.ActorAlign.CENTER,
         }));
-        if (emoji) {
+        const rank = this._priorityRank(list);
+        if (rank >= 0) {
+            box.add_child(new St.Icon({
+                gicon: Gio.icon_new_for_string(
+                    `${this._ext.path}/icons/${PRIORITY_ICONS[Math.min(rank, PRIORITY_ICONS.length - 1)]}`),
+                style_class: 'gtasks-priority-icon',
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+        } else if (emoji) {
             box.add_child(new St.Label({
                 text: emoji, style_class: 'gtasks-list-emoji', y_align: Clutter.ActorAlign.CENTER,
             }));
