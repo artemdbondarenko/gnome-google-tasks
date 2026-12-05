@@ -9,10 +9,6 @@
       <default>''</default>
       <summary>OAuth client secret</summary>
     </key>
-    <key name="selected-list" type="s">
-      <default>''</default>
-      <summary>ID of the task list new tasks are added to</summary>
-    </key>
     <key name="priority-lists" type="as">
       <default>['Срочная', 'Среднесрочная', 'Несрочная']</default>
       <summary>Task lists shown first, in this order (matched by name)</summary>
