@@ -11,7 +11,15 @@
     </key>
     <key name="selected-list" type="s">
       <default>''</default>
-      <summary>ID of the task list shown in the menu</summary>
+      <summary>ID of the task list new tasks are added to</summary>
+    </key>
+    <key name="important-keywords" type="as">
+      <default>['важн', 'срочн', 'important', 'urgent', 'priority', 'приоритет', '🔥', '❗', '⭐']</default>
+      <summary>Task lists whose title contains one of these go first</summary>
+    </key>
+    <key name="collapsed-lists" type="as">
+      <default>[]</default>
+      <summary>IDs of task lists collapsed in the menu</summary>
     </key>
     <key name="show-completed" type="b">
       <default>false</default>
