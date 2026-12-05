@@ -56,20 +56,26 @@ function hideTooltip() {
     _tooltip = null;
 }
 
-function scheduleTooltip(anchor, title, notes) {
+function scheduleTooltip(anchor, title, notes, due, completed) {
     hideTooltip();
     _tooltipTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TOOLTIP_DELAY_MS, () => {
         _tooltipTimer = 0;
         if (anchor.hover && anchor.get_stage())
-            showTooltip(title, notes);
+            showTooltip(title, notes, due, completed);
         return GLib.SOURCE_REMOVE;
     });
 }
 
-function showTooltip(title, notes) {
+function showTooltip(title, notes, due, completed) {
     hideTooltip();
     const box = vbox({style_class: 'gtasks-tooltip'});
-    for (const [text, cls] of [[title, 'gtasks-tooltip-title'], [notes, 'gtasks-tooltip-notes']]) {
+    const dueText = due ? `Срок: ${Dates.formatLongDate(due, completed)}` : '';
+    const dueClass = `gtasks-tooltip-due${due && !completed && Dates.isOverdue(due) ? ' overdue' : ''}`;
+    for (const [text, cls] of [
+        [title, 'gtasks-tooltip-title'],
+        [dueText, dueClass],
+        [notes, 'gtasks-tooltip-notes'],
+    ]) {
         if (!text)
             continue;
         const label = new St.Label({text, style_class: cls});
@@ -172,11 +178,11 @@ class TaskItem extends PopupMenu.PopupBaseMenuItem {
         });
         row.add_child(textButton);
 
-        // Hover popup with the full title and notes.
-        if (task.notes) {
+        // Hover popup with the full title, due date and notes.
+        if (task.notes || due) {
             textButton.connect('notify::hover', () => {
                 if (textButton.hover && !this.editing)
-                    scheduleTooltip(textButton, task.title, task.notes);
+                    scheduleTooltip(textButton, task.title, task.notes, due, completed);
                 else
                     hideTooltip();
             });
