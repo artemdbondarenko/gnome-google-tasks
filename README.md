@@ -27,7 +27,8 @@
      попросит ссылки на домашнюю страницу и политику конфиденциальности.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Application type: **Desktop app**.
-   - Скопируй **Client ID** и **Client secret**.
+   - Нажми **Download JSON** и сохрани файл в корень репозитория как `credentials.json`
+     (или впиши ID и secret вручную по образцу `credentials.example.json`).
 
 ## 2. Установка
 
@@ -45,7 +46,10 @@ gnome-extensions enable google-tasks@teppopgamer
 gnome-extensions prefs google-tasks@teppopgamer
 ```
 
-В настройках вставь Client ID и Client secret, нажми **Войти** и подтверди доступ в браузере.
+Если рядом с `build.sh` лежит `credentials.json`, Client ID и secret попадают в сборку как значения
+по умолчанию, и в настройках остаётся только нажать **Войти** и подтвердить доступ в браузере.
+Файл в `.gitignore`, в репозиторий он не попадёт. Без него Client ID и secret можно вписать прямо
+в настройках расширения.
 Refresh token хранится в связке ключей GNOME (libsecret), а не в открытом виде.
 
 Пока приложение в Google Cloud в статусе **Testing**, Google выдаёт refresh token только на 7 дней:
@@ -73,18 +77,9 @@ sh dev.sh prefs                   # только окно настроек: дл
 закрытия окна (нужен `python3-gi`, на Ubuntu он стоит по умолчанию). Выход из аккаунта во вложенной
 сессии отключён, чтобы случайно не отозвать токен основной сессии.
 
-Чтобы Client ID не терялся между сборками, его можно один раз сохранить в настройки
-(после установки расширения):
-
-```sh
-S=~/.local/share/gnome-shell/extensions/google-tasks@teppopgamer/schemas
-gsettings --schemadir $S set org.gnome.shell.extensions.google-tasks client-id 'ТВОЙ_CLIENT_ID'
-read -rs -p 'Client secret: ' SECRET && echo   # bash; secret не попадёт в историю
-gsettings --schemadir $S set org.gnome.shell.extensions.google-tasks client-secret "$SECRET"; unset SECRET
-```
-
-Client ID и secret лежат в dconf открытым текстом. Для приложений типа «Desktop app» Google
-не считает secret тайной, но в публичный репозиторий его всё равно не клади.
+`dev.sh` собирает через `build.sh`, так что `credentials.json` подхватывается и там.
+Client ID и secret в собранном расширении лежат открытым текстом. Для приложений типа
+«Desktop app» Google не считает secret тайной, но в публичный репозиторий его всё равно не клади.
 
 Логи основной сессии:
 
